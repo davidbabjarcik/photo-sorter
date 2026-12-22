@@ -36,11 +36,14 @@ export function findDuplicates(recs, { nearDupHamming = 5, nearDupClip = 0.965 }
     else uf.union(j, i);
   });
 
+  // Rôzne chaty či titulky vyzerajú takmer rovnako, preto je pri screenshotoch a videách duplikát len presná kópia.
+  const nearOk = (r) => !r.cat?.screenshot && !r.video;
+
   // 2) dHash – LSH cez 8 pásiem po 8 bitoch (pri vzdialenosti ≤ 7 sa vždy zhodne aspoň jedno pásmo)
   if (nearDupHamming > 0) {
     const buckets = new Map();
     recs.forEach((r, i) => {
-      if (!r.dhash || r.dhash === '0000000000000000' || r.dhash === 'ffffffffffffffff') return;
+      if (!nearOk(r) || !r.dhash || r.dhash === '0000000000000000' || r.dhash === 'ffffffffffffffff') return;
       for (let b = 0; b < 8; b++) {
         const k = b + ':' + r.dhash.slice(b * 2, b * 2 + 2);
         let arr = buckets.get(k);
@@ -65,7 +68,7 @@ export function findDuplicates(recs, { nearDupHamming = 5, nearDupClip = 0.965 }
 
   // 3) CLIP – sériové fotky odfotené tesne po sebe (do 30 s)
   if (nearDupClip < 1) {
-    const order = recs.map((_, i) => i).filter((i) => recs[i].emb).sort((a, b) => recs[a].date - recs[b].date);
+    const order = recs.map((_, i) => i).filter((i) => recs[i].emb && nearOk(recs[i])).sort((a, b) => recs[a].date - recs[b].date);
     for (let x = 0; x < order.length; x++) {
       const a = recs[order[x]];
       for (let y = x + 1; y < Math.min(order.length, x + 12); y++) {

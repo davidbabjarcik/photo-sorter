@@ -51,7 +51,7 @@ export function classify(rec, catEmbs, settings) {
   const shotCat = catEmbs.find((c) => c.cat.screenshot)?.cat;
   const heur = settings.screenshotHeuristics ? screenshotScore(rec) : 0;
   if (shotCat && heur >= 0.7) return { cat: shotCat, p: 1, reason: 'heuristika' };
-  if (!rec.emb || !catEmbs.length) return { cat: FALLBACK_CATEGORY, p: 0, reason: 'bez AI' };
+  if (!rec.emb || !catEmbs.some((c) => c.embs.length)) return { cat: FALLBACK_CATEGORY, p: 0, reason: 'bez AI' };
 
   const scores = categoryScores(rec.emb, catEmbs).sort((a, b) => b.p - a.p);
   let best = scores[0];
@@ -73,7 +73,7 @@ export function dateFromName(name) {
 
 /** Dátum: EXIF DateTimeOriginal → dátum v názve súboru → dátum zmeny súboru. */
 export function resolveDate(rec) {
-  if (rec.exifDate) return { date: rec.exifDate, dateSource: 'EXIF' };
+  if (rec.exifDate) return { date: rec.exifDate, dateSource: rec.video ? 'video' : 'EXIF' };
   const n = dateFromName(rec.name);
   if (n) return { date: n, dateSource: 'názov' };
   return { date: rec.mtime, dateSource: 'zmena súboru' };

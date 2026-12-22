@@ -38,14 +38,18 @@ export function buildPlan(recs, dupeSet, settings) {
     else included.push(r);
   }
 
+  // Kategória, pri screenshotoch a videách aj typ: „Screenshoty/Chaty a správy“
+  const catDir = (r) => (r.sub ? [safe(r.cat.name), safe(r.sub.type.name)] : [safe(r.cat.name)]);
+
   const eventOf = new Map();
   if (layout === 'date') {
     for (const [r, f] of groupEvents(included, eventGapHours)) eventOf.set(r, f);
   } else if (layout === 'cat-date') {
     const byCat = new Map();
     for (const r of included) {
-      if (!byCat.has(r.cat.name)) byCat.set(r.cat.name, []);
-      byCat.get(r.cat.name).push(r);
+      const key = catDir(r).join('/');
+      if (!byCat.has(key)) byCat.set(key, []);
+      byCat.get(key).push(r);
     }
     for (const list of byCat.values()) for (const [r, f] of groupEvents(list, eventGapHours)) eventOf.set(r, f);
   }
@@ -71,11 +75,10 @@ export function buildPlan(recs, dupeSet, settings) {
   };
 
   for (const r of included) {
-    const c = safe(r.cat.name);
-    const dir = layout === 'cat' ? [c]
+    const dir = layout === 'cat' ? catDir(r)
       : layout === 'date' ? [eventOf.get(r)]
         : layout === 'cam' ? [safe(cameraOf(r).name)]
-          : [c, eventOf.get(r)];
+          : [...catDir(r), eventOf.get(r)];
     push(r, dir);
   }
   for (const r of dupList) push(r, [DUPES_FOLDER]);
@@ -110,7 +113,7 @@ export async function writePlan(plan, outRoot, { mode, onProgress, isCancelled }
     return p;
   };
 
-  const report = [['povodna_cesta', 'nova_cesta', 'kategoria', 'datum', 'zdroj_datumu', 'duplikat', 'velkost_B', 'stav'].join(';')];
+  const report = [['povodna_cesta', 'nova_cesta', 'kategoria', 'datum', 'zdroj_datumu', 'duplikat', 'velkost_B', 'stav', 'text'].join(';')];
   const errors = [];
   let done = 0, bytes = 0, i = 0;
   const total = plan.ops.length;
@@ -141,7 +144,7 @@ export async function writePlan(plan, outRoot, { mode, onProgress, isCancelled }
         state = 'chyba: ' + (err?.message || err);
         errors.push({ op, error: String(err?.message || err) });
       }
-      report.push([op.rec.path, [...op.dir, finalName].join('/'), op.rec.cat.name, new Date(op.rec.date).toISOString(), op.rec.dateSource, op.rec.dupeOf ? 'áno' : '', op.rec.size, state].map(csvCell).join(';'));
+      report.push([op.rec.path, [...op.dir, finalName].join('/'), op.rec.sub ? `${op.rec.cat.name} / ${op.rec.sub.type.name}` : op.rec.cat.name, new Date(op.rec.date).toISOString(), op.rec.dateSource, op.rec.dupeOf ? 'áno' : '', op.rec.size, state, (op.rec.text || '').replace(/\s*\n\s*/g, ' | ').slice(0, 500)].map(csvCell).join(';'));
       done++;
       onProgress?.(done, total, bytes);
     }

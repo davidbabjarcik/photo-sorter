@@ -31,19 +31,21 @@
 | --- | --- |
 | 🧠 **AI triedenie** | CLIP (transformers.js) rozpozná, čo je na fotke: selfie, rodina, jedlo, cestovanie, príroda, doklady… Beží na **WebGPU**, inak automaticky na WASM. |
 | 🎛️ **Vlastné kategórie** | Kategórie aj ich textové prompty si upravíš v Nastaveniach. Pripravená je aj sada pre eventy: stage a svetlá, publikum, DJ pult, technika, backstage, plagáty. |
-| 📱 **Screenshoty** | AI + heuristiky: PNG, chýbajúci EXIF fotoaparátu, rozlíšenie displeja, „Screenshot“ v názve. |
+| 📱 **Screenshoty** | AI + heuristiky: PNG, chýbajúci EXIF fotoaparátu, rozlíšenie displeja, „Screenshot“ v názve. Vnútri sa delia na podpriečinky: **názvy skladieb, DJ tipy, AI tipy**, chaty, banka, nákupy, mapy, lístky, kód… |
+| 🔤 **Čítanie textu (OCR)** | Tesseract prečíta text zo screenshotov a videí priamo v prehliadači. Rozhoduje podľa kľúčových slov, ktoré si upravíš v Nastaveniach, a podľa názvu appky v súbore (Samsung, Xiaomi). |
+| 🎬 **Videá a TikToky** | `mp4`, `mov`, `webm`… sa triedia podľa záberov a titulkov v obraze do tém: DJ tipy, AI tipy, hudba, recepty, cvičenie, návody… Zvuk sa neanalyzuje. |
 | 👯 **Duplikáty** | Presné kópie (SHA-256) aj takmer rovnaké fotky (perceptual hash + CLIP). Ponechá najkvalitnejšiu verziu a ukáže, koľko GB ušetríš. |
 | 📷 **Čím bolo fotené** | Z EXIF rozpozná telefón alebo fotoaparát (aj Samsung kódy ako `SM-S918B` → Galaxy S23) a objektív. Fotky bez údajov odhadne podľa názvu (WhatsApp, screenshot…). Dá sa triediť aj do priečinkov `Fotoaparát/…`. |
 | 📅 **Podľa dátumu** | EXIF → dátum v názve súboru → dátum zmeny. Fotky zoskupí do eventov podľa časových medzier (`RRRR-MM-DD`). |
 | 🍏 **HEIC z iPhonu** | Dekóduje sa cez libheif (WebAssembly), Chrome to sám nevie. |
-| 🔍 **Vyhľadávanie** | Stlač <kbd>/</kbd> a napíš „torta“, „pes“ alebo „svetlá na stage“. Nájde najpodobnejšie fotky. |
+| 🔍 **Vyhľadávanie** | Stlač <kbd>/</kbd> a napíš „torta“, „pes“ alebo „svetlá na stage“. Nájde najpodobnejšie fotky a hľadá aj v texte prečítanom zo screenshotov a videí. |
 | 🚀 **Desaťtisíce fotiek** | Web Workery, dávkové spracovanie, pauza a pokračovanie. Výsledky sa ukladajú do IndexedDB, takže ďalšie spustenie je rýchle. |
 | 🛡️ **Bezpečný výstup** | Najprv náhľad bez zápisu, potom zápis do **nového** priečinka. Predvolene kopíruje, originály nemaže a nič neprepíše. Pribudne aj CSV report. |
 | 🌗 **Svetlý aj tmavý režim** | Podľa systému alebo ručne. |
 
 ## 🧭 Ako to funguje
 
-1. **Vybrať priečinok**: appka rekurzívne nájde `jpg`, `png`, `webp` a `heic`.
+1. **Vybrať priečinok**: appka rekurzívne nájde fotky (`jpg`, `png`, `webp`, `heic`) a videá (`mp4`, `mov`, `webm`…).
 2. **Roztriediť**: fotky odlietajú z gule do kariet priečinkov. Prvýkrát sa stiahne AI model (raz, potom je v cache).
 3. **Náhľad a zápis**: vyberieš štruktúru `Kategória/…`, `Dátum/…`, `Kategória/Dátum/…` alebo `Fotoaparát/…`, skontroluješ ju a zapíšeš do nového priečinka.
 
@@ -55,6 +57,12 @@ Roztriedené/
 ├── Rodina a priatelia/
 │   └── 2024-05-01/
 ├── Screenshoty/
+│   ├── AI tipy/
+│   ├── DJ tipy/
+│   └── Názvy skladieb/
+├── Videá/
+│   ├── AI tipy/
+│   └── DJ tipy/
 ├── _Duplikáty/
 └── photo-sorter-report-2024-11-21.csv
 ```
@@ -96,13 +104,13 @@ Otvor **http://localhost:5173** v Chrome alebo Edge.
 
 ## 🔒 Súkromie
 
-- Fotky, náhľady a AI embeddingy zostávajú **v tvojom prehliadači** (IndexedDB). Vymažeš ich v Nastaveniach.
-- Z internetu sa sťahuje iba AI model z Hugging Face, a to raz.
+- Fotky, videá, náhľady, prečítaný text a AI embeddingy zostávajú **v tvojom prehliadači** (IndexedDB). Vymažeš ich v Nastaveniach.
+- Z internetu sa sťahuje iba AI model z Hugging Face, a to raz. Dáta na čítanie textu sú súčasťou appky.
 - Žiadna analytika, žiadne cookies, žiadny backend.
 
 ## 🧩 Technológie
 
-[Vite](https://vite.dev) · [transformers.js](https://github.com/huggingface/transformers.js) + [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32) · [ONNX Runtime Web](https://onnxruntime.ai) · [exifr](https://github.com/MikeKovarik/exifr) · [libheif-js](https://github.com/catdad-experiments/libheif-js) · [idb](https://github.com/jakearchibald/idb) · [vite-plugin-pwa](https://vite-pwa-org.netlify.app)
+[Vite](https://vite.dev) · [transformers.js](https://github.com/huggingface/transformers.js) + [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32) · [ONNX Runtime Web](https://onnxruntime.ai) · [Tesseract.js](https://github.com/naptha/tesseract.js) · [exifr](https://github.com/MikeKovarik/exifr) · [libheif-js](https://github.com/catdad-experiments/libheif-js) · [idb](https://github.com/jakearchibald/idb) · [vite-plugin-pwa](https://vite-pwa-org.netlify.app)
 
 <details>
 <summary><b>Štruktúra projektu</b></summary>
@@ -114,6 +122,9 @@ Otvor **http://localhost:5173** v Chrome alebo Edge.
 | `src/workers/process.worker.js` | SHA-256, EXIF, rozmery, náhľad, dHash, HEIC |
 | `src/workers/clip.worker.js` | CLIP embeddingy (WebGPU / WASM) |
 | `src/classify.js` | zero-shot klasifikácia, heuristiky screenshotov, dátum |
+| `src/subtypes.js` | typy screenshotov a témy videí (text, appka v názve, CLIP) |
+| `src/ocr.js` | čítanie textu (Tesseract) |
+| `src/video.js` | zábery z videa, dátum nakrútenia, odtlačok |
 | `src/dupes.js` | presné a takmer rovnaké duplikáty |
 | `src/output.js` | eventy, plán (dry run), zápis, CSV report |
 | `src/settings.js` | predvolené kategórie a prompty |

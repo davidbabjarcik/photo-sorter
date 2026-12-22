@@ -2,14 +2,15 @@ import './style.css';
 import { registerSW } from 'virtual:pwa-register';
 import { Ball } from './ball.js';
 import { scanDirectory } from './scan.js';
-import { Engine, ensureClip, onClipEvent, getClipInfo, embedTexts, reclassify } from './engine.js';
+import { Engine, ensureClip, onClipEvent, getClipInfo, embedTexts, reclassify, readTexts } from './engine.js';
 import { findDuplicates } from './dupes.js';
 import { buildPlan, writePlan } from './output.js';
 import { dot } from './classify.js';
 import { toEnglishQuery } from './translate.js';
-import { loadSettings, saveSettings, resetSettings, activeCategories, FALLBACK_CATEGORY, DUPES_FOLDER } from './settings.js';
+import { loadSettings, saveSettings, resetSettings, activeCategories, FALLBACK_CATEGORY, VIDEO_CATEGORY, DUPES_FOLDER } from './settings.js';
 import { kvGet, kvSet, clearPhotos, countPhotos } from './db.js';
 import { cameraOf, groupByCamera } from './camera.js';
+import { appFromName, normText } from './subtypes.js';
 
 registerSW({ immediate: true });
 
@@ -89,7 +90,9 @@ function resetCards() {
   for (const cat of activeCategories(S.settings)) cardFor(cat);
 }
 
-const countWord = (k) => (k === 1 ? 'fotka' : k >= 2 && k <= 4 ? 'fotky' : 'fotiek');
+const countWord = (k, video) => (video ? (k === 1 ? 'video' : k >= 2 && k <= 4 ? 'videá' : 'videí') : k === 1 ? 'fotka' : k >= 2 && k <= 4 ? 'fotky' : 'fotiek');
+const isVideoCat = (c) => c.id === VIDEO_CATEGORY.id;
+const fmtDur = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 let renderQueued = false;
 function scheduleRender() {
   if (renderQueued) return;
@@ -102,7 +105,7 @@ function render() {
     if (!c.dirty) continue;
     c.dirty = false;
     c.el.classList.toggle('empty', c.recs.length === 0);
-    c.el.querySelector('.card-count').textContent = `${n(c.recs.length)} ${countWord(c.recs.length)}`;
+    c.el.querySelector('.card-count').textContent = `${n(c.recs.length)} ${countWord(c.recs.length, isVideoCat(c.cat))}`;
     const slots = c.el.querySelectorAll('.minis div');
     const last = c.recs.filter((r) => r.thumb).slice(-4).reverse();
     last.forEach((r, i) => {
@@ -236,9 +239,9 @@ async function setSource(handle) {
   // AI model sa začne načítavať hneď na pozadí (prvýkrát sťahuje, potom je v cache a funguje offline).
   ensureClip(S.settings).then(showDevice).catch((err) => console.warn('CLIP:', err));
   $('#subtitle').textContent = `Prehľadávam „${handle.name}“…`;
-  S.entries = await scanDirectory(handle, (k) => { $('#st-total').textContent = n(k); $('#status').textContent = `Nájdených ${n(k)} obrázkov…`; });
+  S.entries = await scanDirectory(handle, (k) => { $('#st-total').textContent = n(k); $('#status').textContent = `Nájdených ${n(k)} súborov…`; }, { videos: S.settings.videos });
   S.phase = 'scanned';
-  $('#subtitle').textContent = `Priečinok „${handle.name}“ · ${n(S.entries.length)} obrázkov (jpg, png, webp, heic). Stlač Roztriediť.`;
+  $('#subtitle').textContent = `Priečinok „${handle.name}“ · ${n(S.entries.length)} súborov (fotky${S.settings.videos ? ' a videá' : ''}). Stlač Roztriediť.`;
   $('#status').innerHTML = '&nbsp;';
   $('#resume-row').hidden = true;
   render();
@@ -255,6 +258,8 @@ function setButtons() {
   ball.setBusy(S.phase === 'sorting');
 }
 
+const showTextProgress = (done, total) => { $('#status').textContent = `Čítam text zo screenshotov a videí: ${n(done)} z ${n(total)}`; };
+
 // ---------- triedenie ----------
 async function startSort() {
   if (!S.entries) {
@@ -268,7 +273,7 @@ async function startSort() {
   resetCards();
   setButtons();
   renderStats();
-  $('#subtitle').textContent = `Priečinok „${S.source.name}“ · ${n(S.entries.length)} obrázkov. Fotky sa analyzujú lokálne, nič sa neuploaduje.`;
+  $('#subtitle').textContent = `Priečinok „${S.source.name}“ · ${n(S.entries.length)} súborov. Všetko sa analyzuje lokálne, nič sa neuploaduje.`;
   $('#status').textContent = 'Spúšťam…';
   const engine = new Engine({
     settings: S.settings,
@@ -287,6 +292,7 @@ async function startSort() {
       scheduleRender();
       if (engine.done === 1) $('#status').textContent = getClipInfo() ? `AI beží na ${getClipInfo().device === 'webgpu' ? 'WebGPU' : 'WASM (CPU)'}` : 'Triedim bez AI (model sa nenačítal)';
     },
+    onText: showTextProgress,
     onLog: (m) => console.warn(m),
   });
   S.engine = engine;
@@ -309,7 +315,7 @@ function finishSort() {
   S.plan = buildPlan(S.records, new Set(S.records.filter((r) => r.dupeOf)), S.settings);
   const k = S.plan.folders.length;
   $('#title').textContent = `Roztriedené do ${n(k)} ${folderWord(k)}.`;
-  $('#subtitle').textContent = `Priečinok „${S.source.name}“ · ${n(S.records.length)} obrázkov. Klikni na kartu pre detail alebo na Náhľad a zápis.`;
+  $('#subtitle').textContent = `Priečinok „${S.source.name}“ · ${n(S.records.length)} súborov. Klikni na kartu pre detail alebo na Náhľad a zápis.`;
   const errs = S.records.filter((r) => r.error).length;
   $('#status').textContent = `Hotovo za ${fmtSec(S.engine.seconds)}.` + (errs ? ` ${n(errs)} súborov sa nepodarilo prečítať (pôjdu do „Ostatné“).` : '') + ' Nič sa zatiaľ nezapísalo – pozri Náhľad a zápis.';
   for (const c of S.cards.values()) c.dirty = true;
@@ -391,18 +397,31 @@ function bindThumbs(container) {
   container.querySelectorAll('.thumb[data-key]').forEach((b) => (b.onclick = () => openPhoto(byKey.get(b.dataset.key))));
 }
 
-function openFolder(catId) {
+function openFolder(catId, shotId = null) {
   const c = S.cards.get(catId);
   if (!c) return;
   const dlg = $('#dlg-folder');
-  const recs = [...c.recs].sort((a, b) => a.date - b.date);
+  closeUrls(dlg); // pri prepnutí filtra uvoľni predošlé náhľady
+  // typy screenshotov / témy videí ako filter
+  const types = new Map();
+  for (const r of c.recs) {
+    if (!r.sub) continue;
+    const t = types.get(r.sub.type.id) || { type: r.sub.type, count: 0 };
+    t.count++;
+    types.set(r.sub.type.id, t);
+  }
+  const list = [...types.values()].sort((x, y) => y.count - x.count);
+  const chip = (id, label, count) => `<button class="chip" data-shot="${esc(id)}" aria-pressed="${(shotId || '') === id}">${label} <span class="muted">${n(count)}</span></button>`;
+  const recs = c.recs.filter((r) => !shotId || r.sub?.type.id === shotId).sort((x, y) => x.date - y.date);
   const shown = recs.slice(0, 600);
-  openDialog(dlg, `${head(`${esc(c.cat.icon)} ${esc(c.cat.name)} <span class="muted small">· ${n(recs.length)} ${countWord(recs.length)}</span>`)}
+  openDialog(dlg, `${head(`${esc(c.cat.icon)} ${esc(c.cat.name)} <span class="muted small">· ${n(recs.length)} ${countWord(recs.length, isVideoCat(c.cat))}</span>`)}
     <div class="dlg-body">
       ${recs.length ? '' : '<p class="muted">Zatiaľ prázdne.</p>'}
-      <div class="grid">${shown.map((r) => thumbHtml(dlg, r, r.dupeOf ? 'duplikát' : '', r.dupeOf ? 'dup' : '')).join('')}</div>
+      ${list.length ? `<div class="chips">${chip('', 'Všetky', c.recs.length)}${list.map((t) => chip(t.type.id, `${esc(t.type.icon)} ${esc(t.type.name)}`, t.count)).join('')}</div>` : ''}
+      <div class="grid">${shown.map((r) => thumbHtml(dlg, r, r.dupeOf ? 'duplikát' : r.video ? `▶ ${r.duration ? fmtDur(r.duration) : ''}` : '', r.dupeOf ? 'dup' : '')).join('')}</div>
       ${recs.length > shown.length ? `<p class="muted small">Zobrazených prvých ${n(shown.length)}.</p>` : ''}
     </div>`);
+  dlg.querySelectorAll('.chip').forEach((b) => (b.onclick = () => openFolder(catId, b.dataset.shot || null)));
   bindThumbs(dlg);
 }
 
@@ -415,12 +434,15 @@ async function openPhoto(rec) {
   }
   openDialog(dlg, `${head(esc(rec.name))}
     <div class="dlg-body photo-view">
-      ${src ? `<img src="${src}" alt="">` : ''}
+      ${rec.video && !rec.error ? `<video src="${src}" controls muted playsinline></video>` : src && !rec.video ? `<img src="${src}" alt="">` : ''}
       <dl class="kv">
         <dt>Cesta</dt><dd>${esc(rec.path)}</dd>
         <dt>Kategória</dt><dd>${esc(rec.cat?.icon)} ${esc(rec.cat?.name)} <span class="muted">(${esc(rec.reason)}${rec.p ? ', ' + Math.round(rec.p * 100) + ' %' : ''})</span></dd>
+        ${rec.sub ? `<dt>Typ</dt><dd>${esc(rec.sub.type.icon)} ${esc(rec.sub.type.name)} <span class="muted">(${esc(rec.sub.reason)}${rec.sub.p ? ', ' + Math.round(rec.sub.p * 100) + ' %' : ''})</span></dd>` : ''}
+        ${rec.sub && appFromName(rec.name) ? `<dt>Appka</dt><dd>${esc(appFromName(rec.name))}</dd>` : ''}
         <dt>Dátum</dt><dd>${fmtDate(rec.date)} <span class="muted">(${esc(rec.dateSource)})</span></dd>
-        <dt>Rozmery</dt><dd>${rec.width ? `${rec.width} × ${rec.height}` : '–'} · ${fmtBytes(rec.size)}</dd>
+        <dt>Rozmery</dt><dd>${rec.width ? `${rec.width} × ${rec.height}` : '–'} · ${fmtBytes(rec.size)}${rec.duration ? ` · ${fmtDur(rec.duration)}` : ''}</dd>
+        ${rec.text ? `<dt>Text</dt><dd class="ocr">${esc(rec.text)}</dd>` : ''}
         <dt>Fotené</dt><dd>${esc(cameraOf(rec).icon)} ${esc(cameraOf(rec).name)}</dd>
         ${rec.lens ? `<dt>Objektív</dt><dd>${esc(rec.lens)}</dd>` : ''}
         ${rec.dupeOf ? `<dt>Duplikát</dt><dd>lepšia verzia: ${esc(rec.dupeOf.path)}</dd>` : ''}
@@ -627,10 +649,11 @@ async function doWrite(dlg) {
 function openSettings() {
   const dlg = $('#dlg-settings');
   const s = JSON.parse(JSON.stringify(S.settings));
-  const catRow = (setIdx, c, i) => `<div class="cat-row" data-set="${setIdx}" data-i="${i}">
+  const catRow = (setIdx, c, i) => `<div class="cat-row${c.keywords ? ' with-words' : ''}" data-set="${setIdx}" data-i="${i}">
       <input type="text" class="icon-in" data-f="icon" value="${esc(c.icon)}" aria-label="Ikona">
       <input type="text" data-f="name" value="${esc(c.name)}" aria-label="Názov">
       <textarea data-f="prompts" aria-label="Prompty (jeden na riadok)" placeholder="Jeden anglický prompt na riadok">${esc(c.prompts.join('\n'))}</textarea>
+      ${c.keywords ? `<textarea data-f="keywords" aria-label="Kľúčové slová v texte" placeholder="Slová v texte, oddelené čiarkou">${esc(c.keywords.join(', '))}</textarea>` : ''}
       <button class="ghost" data-del title="Odstrániť kategóriu">🗑</button>
     </div>`;
   const build = () => {
@@ -640,12 +663,15 @@ function openSettings() {
         <p class="muted small">Každá kategória má vlastné textové prompty pre CLIP (najlepšie anglicky, jeden na riadok). Fotka ide do kategórie s najvyššou podobnosťou; pri nízkej istote do „${FALLBACK_CATEGORY.name}“.</p>
         ${s.sets.map((set, si) => `<div class="set-block">
           <h3><label><input type="checkbox" data-set-enabled="${si}" ${set.enabled ? 'checked' : ''}> ${esc(set.name)}</label></h3>
+          ${set.sub ? '<p class="muted small">Vľavo prompty pre AI, vpravo slová hľadané v prečítanom texte a názve súboru (oddelené čiarkou, <code>skladb*</code> = začína na). Slová majú prednosť pred AI.</p>' : ''}
           ${set.categories.map((c, i) => catRow(si, c, i)).join('')}
           <button class="secondary" data-add="${si}" style="margin-top:8px">+ Pridať kategóriu</button>
         </div>`).join('')}
         <h3>Triedenie</h3>
         <div class="row"><span class="lbl">Min. istota AI</span><input type="number" id="s-conf" min="0" max="0.9" step="0.05" value="${s.minConfidence}" style="width:90px"><span class="muted small">pod touto hodnotou → „${FALLBACK_CATEGORY.name}“</span></div>
         <div class="row"><span class="lbl">Heuristiky screenshotov</span><label><input type="checkbox" id="s-heur" ${s.screenshotHeuristics ? 'checked' : ''}> PNG, chýbajúci EXIF fotoaparátu, rozlíšenie displeja, „Screenshot“ v názve</label></div>
+        <div class="row"><span class="lbl">Čítať text (OCR)</span><label><input type="checkbox" id="s-text" ${s.readText ? 'checked' : ''}> zo screenshotov a videí – presnejšie podkategórie, ale triedenie trvá dlhšie</label></div>
+        <div class="row"><span class="lbl">Videá</span><label><input type="checkbox" id="s-videos" ${s.videos ? 'checked' : ''}> triediť aj mp4, mov, webm… – platí pri ďalšom výbere priečinka</label></div>
         <div class="row"><span class="lbl">Takmer rovnaké fotky</span>
           <label class="field">dHash vzdialenosť (0 = vypnuté)<input type="number" id="s-ham" min="0" max="7" step="1" value="${s.nearDupHamming}" style="width:90px"></label>
           <label class="field">CLIP podobnosť (1 = vypnuté)<input type="number" id="s-clipdup" min="0.8" max="1" step="0.005" value="${s.nearDupClip}" style="width:90px"></label>
@@ -658,7 +684,7 @@ function openSettings() {
       </div>
       <div class="dlg-foot"><button class="ghost" id="s-reset" style="margin-right:auto">Obnoviť predvolené</button><button class="secondary" data-close>Zrušiť</button><button class="yellow" id="s-save">Uložiť</button></div>`);
     countPhotos().then((k) => { const el = $('#s-cache', dlg); if (el) el.textContent = `V IndexedDB je uložených ${n(k)} analyzovaných fotiek (náhľady, hashe, embeddingy).`; });
-    dlg.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => { collect(); s.sets[+b.dataset.add].categories.push({ id: 'c' + Date.now().toString(36), name: 'Nová kategória', icon: '📁', prompts: ['a photo of something'] }); build(); }));
+    dlg.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => { collect(); s.sets[+b.dataset.add].categories.push({ id: 'c' + Date.now().toString(36), name: 'Nová kategória', icon: '📁', prompts: ['a photo of something'], ...(s.sets[+b.dataset.add].sub ? { keywords: [] } : {}) }); build(); }));
     dlg.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { collect(); const row = b.closest('.cat-row'); s.sets[+row.dataset.set].categories.splice(+row.dataset.i, 1); build(); }));
     $('#s-reset', dlg).onclick = () => { Object.assign(s, resetSettings()); build(); };
     $('#s-clear', dlg).onclick = async () => {
@@ -671,6 +697,8 @@ function openSettings() {
       s.setsCustomized = JSON.stringify(s.sets) !== JSON.stringify(resetSettings().sets);
       s.minConfidence = +$('#s-conf', dlg).value || 0;
       s.screenshotHeuristics = $('#s-heur', dlg).checked;
+      s.readText = $('#s-text', dlg).checked;
+      s.videos = $('#s-videos', dlg).checked;
       s.nearDupHamming = Math.max(0, Math.min(7, +$('#s-ham', dlg).value || 0));
       s.nearDupClip = Math.max(0.8, Math.min(1, +$('#s-clipdup', dlg).value || 1));
       s.eventGapHours = Math.max(1, +$('#s-gap', dlg).value || 6);
@@ -688,6 +716,7 @@ function openSettings() {
       c.icon = row.querySelector('[data-f=icon]').value.trim() || '📁';
       c.name = row.querySelector('[data-f=name]').value.trim() || 'Bez názvu';
       c.prompts = row.querySelector('[data-f=prompts]').value.split('\n').map((x) => x.trim()).filter(Boolean);
+      if (c.keywords) c.keywords = row.querySelector('[data-f=keywords]').value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
     });
   };
   build();
@@ -706,6 +735,11 @@ async function applySettingsChange() {
   } catch (err) {
     toast('AI model nie je k dispozícii: ' + err.message);
   }
+  // napr. práve zapnuté čítanie textu
+  if (S.settings.readText && S.records.some((r) => r.sub && r.text == null && !r.error)) {
+    await readTexts(S.records, S.settings, { onProgress: showTextProgress, onLog: (m) => console.warn(m) });
+    await reclassify(S.records, S.settings).catch(() => {});
+  }
   resetCards();
   for (const r of S.records) { const c = cardFor(r.cat); c.recs.push(r); c.dirty = true; }
   finishSort();
@@ -723,29 +757,37 @@ async function doSearch(q) {
   if (!q.trim()) { results.hidden = true; return; }
   results.hidden = false;
   const withEmb = S.records.filter((r) => r.emb);
-  if (!withEmb.length) {
+  // najprv presný text (prečítaný zo screenshotov a videí alebo názov súboru), potom podobnosť obrazu
+  const needle = normText(q);
+  const byText = needle.length < 3 ? [] : S.records.filter((r) => r.thumb && ` ${normText(`${r.text || ''} ${r.name}`)}`.includes(` ${needle}`)).slice(0, 60);
+  if (!withEmb.length && !byText.length) {
     results.innerHTML = `<p class="muted">${S.records.length ? 'Fotky zatiaľ nemajú AI embeddingy.' : 'Najprv vyber priečinok a stlač Roztriediť.'}</p>`;
     return;
   }
   const { text, translated } = toEnglishQuery(q);
   results.innerHTML = '<p class="muted">Hľadám…</p>';
-  let emb;
+  let emb = null;
   try {
     [emb] = await embedTexts([text], S.settings);
   } catch (err) {
-    results.innerHTML = `<p class="err">AI model nie je k dispozícii: ${esc(err.message)}</p>`;
-    return;
+    if (seq !== searchSeq) return;
+    if (!byText.length) {
+      results.innerHTML = `<p class="err">AI model nie je k dispozícii: ${esc(err.message)}</p>`;
+      return;
+    }
   }
   if (seq !== searchSeq) return;
-  const all = withEmb.map((r) => ({ r, s: dot(r.emb, emb) })).sort((a, b) => b.s - a.s);
+  const inText = new Set(byText);
+  const all = !emb ? [] : withEmb.filter((r) => !inText.has(r)).map((r) => ({ r, s: dot(r.emb, emb) })).sort((a, b) => b.s - a.s);
   // len výsledky blízko najlepšej zhody (inak by sa vždy ukázalo 60 fotiek, aj nesúvisiacich)
   const scored = all.filter((x, i) => i < 6 || x.s >= all[0].s - 0.04).slice(0, 60);
-  const html = scored.map(({ r, s }) => {
+  const shown = [...byText.map((r) => ({ r, badge: 'text' })), ...scored.map(({ r, s }) => ({ r, badge: Math.round(s * 100) }))];
+  const html = shown.map(({ r, badge }) => {
     const u = URL.createObjectURL(r.thumb);
     searchUrls.push(u);
-    return `<button class="thumb" data-key="${esc(r.key)}" title="${esc(r.path)}"><img loading="lazy" src="${u}" alt=""><span class="badge">${Math.round(s * 100)}</span></button>`;
+    return `<button class="thumb" data-key="${esc(r.key)}" title="${esc(r.path)}"><img loading="lazy" src="${u}" alt=""><span class="badge">${badge}</span></button>`;
   }).join('');
-  results.innerHTML = `<div class="head"><span><strong>${n(scored.length)}</strong> najpodobnejších pre „${esc(q)}“ <span class="muted small">(CLIP: „${esc(translated)}“)</span></span><button class="ghost" id="search-close">✕</button></div><div class="grid">${html}</div>`;
+  results.innerHTML = `<div class="head"><span><strong>${n(shown.length)}</strong> najpodobnejších pre „${esc(q)}“ <span class="muted small">(CLIP: „${esc(translated)}“)</span></span><button class="ghost" id="search-close">✕</button></div><div class="grid">${html}</div>`;
   $('#search-close').onclick = () => { results.hidden = true; };
   bindThumbs(results);
 }

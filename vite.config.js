@@ -6,7 +6,7 @@ export default defineConfig({
   base: './',
   build: { target: 'es2022', chunkSizeWarningLimit: 4000 },
   worker: { format: 'es' },
-  optimizeDeps: { exclude: ['@huggingface/transformers', 'libheif-js'] },
+  optimizeDeps: { exclude: ['@huggingface/transformers', 'libheif-js'], include: ['tesseract.js'] },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
@@ -31,7 +31,13 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,wasm,webmanifest}'],
         // ORT WASM používame z /ort (kópia z node_modules); kópia, ktorú pribalí bundler, sa nepoužíva.
-        globIgnores: ['**/assets/ort-wasm-*'],
+        globIgnores: ['**/assets/ort-wasm-*', 'tess/**'],
+        // OCR (cca 9 MB) sa stiahne až pri prvom čítaní textu a potom funguje offline.
+        runtimeCaching: [{
+          urlPattern: ({ url }) => url.pathname.includes('/tess/'),
+          handler: 'CacheFirst',
+          options: { cacheName: 'tesseract-7' },
+        }],
         maximumFileSizeToCacheInBytes: 80 * 1024 * 1024,
         // Model CLIP si cache-uje transformers.js sám (Cache Storage „transformers-cache“).
       },
