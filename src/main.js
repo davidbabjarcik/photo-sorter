@@ -11,8 +11,11 @@ import { loadSettings, saveSettings, resetSettings, activeCategories, FALLBACK_C
 import { kvGet, kvSet, clearPhotos, countPhotos } from './db.js';
 import { cameraOf, groupByCamera } from './camera.js';
 import { appFromName, normText } from './subtypes.js';
+import { renderCredits } from './credits.js';
 
-registerSW({ immediate: true });
+// Desktopová appka má súbory pri sebe, service worker potrebuje iba web.
+const DESKTOP = location.protocol === 'app:';
+if (!DESKTOP) registerSW({ immediate: true });
 
 // ---------- pomocné ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -38,6 +41,14 @@ function toast(msg, ms = 3500) {
 const params = new URLSearchParams(location.search);
 const DEMO = import.meta.env.DEV && params.has('demo');
 const supported = 'showDirectoryPicker' in window || DEMO;
+
+renderCredits($('#credits'));
+if (DESKTOP) $('#subtitle').textContent = 'Vyber priečinok s fotkami. Všetko beží v tomto počítači, nič sa nikam neuploaduje.';
+
+// Zatvorenie počas triedenia alebo zápisu si vypýta potvrdenie.
+window.addEventListener('beforeunload', (e) => {
+  if (['scanning', 'sorting', 'writing'].includes(S.phase)) e.preventDefault();
+});
 
 // ---------- stav ----------
 const S = {

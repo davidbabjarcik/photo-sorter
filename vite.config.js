@@ -1,9 +1,11 @@
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import pkg from './package.json' with { type: 'json' };
 
 export default defineConfig({
   // Relatívna base -> funguje na GitHub Pages (/repo/) aj na Synology (ľubovoľný podpriečinok).
   base: './',
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: { target: 'es2022', chunkSizeWarningLimit: 4000 },
   worker: { format: 'es' },
   optimizeDeps: { exclude: ['@huggingface/transformers', 'libheif-js'], include: ['tesseract.js'] },

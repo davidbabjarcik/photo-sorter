@@ -212,3 +212,12 @@ textarea { width: 100%; resize: vertical; min-height: 64px; font-size: 13px; }
 .chip[aria-pressed='true'] .muted { color: inherit; }
 .photo-view video { max-width: 100%; max-height: 60vh; border-radius: 12px; background: #000; }
 .ocr { white-space: pre-line; max-height: 160px; overflow: auto; }
+
+/* ---------- podpis autora ---------- */
+.credits { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; margin-top: 32px; font-size: 12px; color: var(--muted); }
+.credits-links { display: flex; gap: 2px; }
+.credits a { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: inherit; }
+.credits a:hover { color: var(--text, currentColor); }
+.credits svg { width: 16px; height: 16px; fill: currentColor; }
+.credits svg.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.credits svg .dot { fill: currentColor; stroke: none; }

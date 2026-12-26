@@ -92,9 +92,26 @@ Otvor **http://localhost:5173** v Chrome alebo Edge.
 | --- | --- |
 | `npm run dev` | vývojový server |
 | `npm run build` | produkčný build do `dist/` |
+| `npm run app` | spustí desktopovú appku bez balenia |
+| `npm run app:mac` | zostaví appku pre macOS do `release/` |
 | `npm run preview` | spustí produkčný build na `localhost:4173` |
 | `npm run synology:zip` | ZIP na nahratie na Synology ([návod](SYNOLOGY.md)) |
 | `npm run synology:copy -- <cieľ>` | build a kopírovanie priamo na NAS |
+
+## 🖥️ Aplikácia pre macOS
+
+Tá istá appka vo vlastnom okne, bez prehliadača (Mac s čipom Apple).
+
+**[⬇️ Stiahnuť najnovšiu verziu](https://github.com/davidbabjarcik/photo-sorter/releases/latest)** (súbor `.dmg`)
+
+Alebo si ju zostav:
+
+```bash
+npm install
+npm run app:mac
+```
+
+Inštalátor vznikne v `release/`. Otvor `.dmg` a presuň Photo Sorter do Aplikácií. Appka nie je podpísaná certifikátom Apple, takže na inom Macu ju treba pri prvom spustení povoliť v *Nastavenia systému → Súkromie a bezpečnosť → Napriek tomu otvoriť*.
 
 ## 🚀 Nasadenie
 
@@ -129,6 +146,7 @@ Otvor **http://localhost:5173** v Chrome alebo Edge.
 | `src/output.js` | eventy, plán (dry run), zápis, CSV report |
 | `src/settings.js` | predvolené kategórie a prompty |
 | `src/ball.js` | animovaná guľa z náhľadov |
+| `electron/main.mjs` | okno desktopovej appky, menu, oprávnenia |
 | `scripts/synology.mjs` | ZIP a kopírovanie na Synology |
 
 </details>

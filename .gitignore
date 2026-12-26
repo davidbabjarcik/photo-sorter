@@ -6,3 +6,5 @@ dev-fixtures
 .DS_Store
 photo-sorter-synology.zip
 public/tess
+build/icon.png
+release

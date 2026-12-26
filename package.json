@@ -1,7 +1,7 @@
 {
   "name": "photo-sorter",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Lokálne triedenie fotiek v prehliadači (PWA) – CLIP, duplikáty, eventy podľa dátumu.",
   "type": "module",
   "scripts": {
@@ -13,7 +13,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "synology:zip": "npm run build && node scripts/synology.mjs zip",
-    "synology:copy": "npm run build && node scripts/synology.mjs copy"
+    "synology:copy": "npm run build && node scripts/synology.mjs copy",
+    "app": "npm run build && electron .",
+    "app:icon": "node scripts/app-icon.mjs",
+    "app:mac": "npm run build && npm run app:icon && electron-builder --mac --publish never"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
@@ -26,7 +29,55 @@
   },
   "devDependencies": {
     "@vite-pwa/assets-generator": "^2.0.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "vite": "^8.3.8",
     "vite-plugin-pwa": "^2.0.0"
+  },
+  "author": "DejvoLD",
+  "main": "electron/main.mjs",
+  "build": {
+    "appId": "io.github.davidbabjarcik.photo-sorter",
+    "productName": "Photo Sorter",
+    "copyright": "Made by DejvoLD © 2026",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "electronLanguages": [
+      "sk",
+      "en"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.photography",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSDesktopFolderUsageDescription": "Photo Sorter číta fotky z priečinka, ktorý vyberieš, a zapisuje roztriedené kópie.",
+        "NSDocumentsFolderUsageDescription": "Photo Sorter číta fotky z priečinka, ktorý vyberieš, a zapisuje roztriedené kópie.",
+        "NSDownloadsFolderUsageDescription": "Photo Sorter číta fotky z priečinka, ktorý vyberieš, a zapisuje roztriedené kópie.",
+        "NSRemovableVolumesUsageDescription": "Photo Sorter číta fotky z priečinka, ktorý vyberieš, a zapisuje roztriedené kópie.",
+        "NSNetworkVolumesUsageDescription": "Photo Sorter číta fotky z priečinka, ktorý vyberieš, a zapisuje roztriedené kópie."
+      }
+    },
+    "dmg": {
+      "title": "Photo Sorter"
+    },
+    "artifactName": "Photo-Sorter-${version}-${arch}.${ext}"
   }
 }
